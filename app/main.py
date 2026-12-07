@@ -138,7 +138,7 @@ def transfer(body: TransferIn, idempotency_key: str = Header(alias="Idempotency-
         existing = cur.fetchone()
         if existing:
             cur.execute("SELECT * FROM files WHERE transfer_id=%s", (existing["transfer_id"],))
-            return public_transfer(existing, cur.fetchone())
+            return JSONResponse(status_code=200, content=public_transfer(existing, cur.fetchone()))
 
         cur.execute("SELECT * FROM accounts WHERE account_id IN (%s,%s) AND run_id=%s "
                     "ORDER BY account_id FOR UPDATE",
@@ -183,7 +183,7 @@ def transfer(body: TransferIn, idempotency_key: str = Header(alias="Idempotency-
                         (settings.run_id, idempotency_key))
             existing = cur.fetchone()
             cur.execute("SELECT * FROM files WHERE transfer_id=%s", (existing["transfer_id"],))
-            return public_transfer(existing, cur.fetchone())
+            return JSONResponse(status_code=200, content=public_transfer(existing, cur.fetchone()))
         return get_transfer_with_receipt(transfer_id)
 
 @app.get("/transfers/{transfer_id}")

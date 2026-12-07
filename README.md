@@ -7,6 +7,57 @@ This repository combines two assessments in one system:
 - **Endterm pre-defense (40 points):** file upload, S3 catalogue metadata, SHA-256 verification, backup, simulated original loss, and restore.
 - **Final project (100 points):** atomic campus-wallet transfers, double-entry ledger entries, deterministic JSON receipts, receipt backup, three YugabyteDB nodes, two backup workers, lease recovery, Raft failure experiments, and a full local Docker Compose deployment.
 
+## Endterm quick start (Windows + Docker Desktop)
+
+Tools: Docker Desktop (WSL 2 backend), Git for Windows (provides **Git Bash**, `curl`, `sha256sum`, `cmp`), and AWS CLI v2 (`winget install Amazon.AWSCLI`). Run every command below in **Git Bash** from the repository root. WSL, Linux and macOS work the same way.
+
+```bash
+cp .env.example .env
+# Edit .env: RUN_ID (e.g. CWFB-STUDENT07-RUN01), ADMIN_TOKEN (long random string),
+# S3_BUCKET (lowercase, e.g. cwfb-student07), AWS_SECRET_ACCESS_KEY (8+ chars).
+
+bash scripts/endterm_setup.sh          # A1 + A2: MinIO, bucket, yb1, api, backup-worker-1
+bash scripts/endterm_demo.sh --pause   # A3 + A4 + A5, waits for Enter between steps
+```
+
+The demo writes a complete log to `evidence/endterm-demo-<timestamp>.txt`: upload response, catalogue `BACKED_UP` / job `VERIFIED`, S3 listings, hash comparisons, a failed `head-object` after the loss, the restore response, `RESTORE TEST PASSED`, and the pytest result. The admin token is never printed.
+
+Run the extra validation tests (invalid requests fail clearly):
+
+```bash
+docker compose exec api pytest -q tests/test_file_validation.py
+```
+
+Useful during the defense: MinIO console http://localhost:9001, API docs http://localhost:8000/docs.
+
+Stop the stack with `docker compose down`. Add `-v` only if you want to delete the data volumes too.
+
+### Changes made to the reference code
+
+Every change is a separate commit (`git log --oneline`).
+
+| Change | File | Why |
+|---|---|---|
+| LF line endings enforced | `.gitattributes` | Windows checkouts would otherwise turn scripts into CRLF and break them in Linux containers |
+| `init_db()` retries for up to 60 s | `app/db.py` | The API and worker start before YSQL accepts connections, or both run DDL at once |
+| File name sanitised to one safe key segment | `app/main.py` | `../../x` could otherwise escape the `originals/<RUN_ID>/<file_id>/` prefix |
+| `owner_name` must be 1–60 characters | `app/main.py` | Empty owners were accepted |
+| 503 / 404 / 409 for S3 failures | `app/main.py` | A lost original, a missing backup or MinIO being down returned a bare 500 |
+| Restore returns `restored_sha256` | `app/main.py` | The response itself shows that the hashes match |
+| Replayed idempotency key returns 200 | `app/main.py` | The reference returned 201, and its own test expected 200 (final project) |
+| Ports bound to `127.0.0.1` | `docker-compose.yml` | MinIO, YSQL and the API are not reachable from the local network |
+| Validation test suite | `tests/test_file_validation.py` | Covers each of the above |
+| Setup and demo scripts | `scripts/endterm_*.sh` | Repeatable A1–A5 run with saved evidence |
+
+### S3 key layout
+
+```text
+<S3_BUCKET>/
+├── originals/<RUN_ID>/<file_id>/<file name>   uploaded by POST /files
+├── backups/<RUN_ID>/<file_id>/<file name>     server-side copy by the worker, checksum-verified
+└── restored/<RUN_ID>/<file_id>/<file name>    copy of the backup by POST /files/{id}/restore
+```
+
 ## Architecture
 
 FastAPI writes wallet and catalogue data to YugabyteDB YSQL. Ordinary uploads and generated wallet receipts are stored in MinIO, a self-hosted S3-compatible object store running on your own machine, under `originals/`. Backup workers copy objects to `backups/`, download them again, and compare SHA-256 hashes before marking jobs `VERIFIED`. Restore copies a verified backup to `restored/` and verifies the restored bytes.

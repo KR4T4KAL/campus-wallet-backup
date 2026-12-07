@@ -1,0 +1,19 @@
+Student name / student ID:
+RUN_ID:
+Git repository:
+Final commit hash:
+Endterm tag: endterm-pre-defense
+Host machine (OS, CPU, RAM):
+Docker / Docker Compose version:
+MinIO endpoint (local run: http://localhost:9000):
+S3 bucket name (mask the middle if required):
+Test start/end time with timezone:
+Integration test result:
+Worker-recovery test result: (final project)
+DB-node failure test result: (final project)
+Load-test result summary: (final project)
+Known limitations:
+Local deployment record (complete this part when you finish B8):
+Docker Compose project name:
+Deployment smoke-test results (health, transfer, restore):
+Redeploy result (data survived the restart):

@@ -1,0 +1,8 @@
+# Keep LF endings on every platform so shell scripts, Dockerfile and .env
+# templates work inside Linux containers even when checked out on Windows.
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.pptx binary
+*.docx binary
+*.pdf binary

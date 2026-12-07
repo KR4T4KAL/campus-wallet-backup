@@ -57,7 +57,7 @@ step "A3. Verify the S3 objects independently with the AWS CLI"
 run aws_s3 s3 ls "s3://$S3_BUCKET/originals/$RUN_ID/$FILE_ID/" --recursive
 run aws_s3 s3 ls "s3://$S3_BUCKET/backups/$RUN_ID/$FILE_ID/" --recursive
 run aws_s3 s3 cp "s3://$S3_BUCKET/backups/$RUN_ID/$FILE_ID/sample.txt" "$WORK/backup-copy.txt" --no-progress
-run sha256sum "$WORK/sample.txt" "$WORK/backup-copy.txt" --no-progress
+run sha256sum "$WORK/sample.txt" "$WORK/backup-copy.txt"
 pause
 
 step "A4. Simulate loss: delete ONLY the original object"

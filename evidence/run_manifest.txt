@@ -1,7 +1,7 @@
 Student name / student ID:
-RUN_ID:
-Git repository:
-Final commit hash:
+RUN_ID: CWFB-s23068929-RUN01
+Git repository: https://github.com/KR4T4KAL/campus-wallet-backup.git
+Final commit hash: ee6dd6ff858223edf07b6b6cd8cd2ee6fb742862
 Endterm tag: endterm-pre-defense
 Host machine (OS, CPU, RAM):
 Docker / Docker Compose version:

@@ -58,6 +58,9 @@ run aws_s3 s3 ls "s3://$S3_BUCKET/originals/$RUN_ID/$FILE_ID/" --recursive
 run aws_s3 s3 ls "s3://$S3_BUCKET/backups/$RUN_ID/$FILE_ID/" --recursive
 run aws_s3 s3 cp "s3://$S3_BUCKET/backups/$RUN_ID/$FILE_ID/sample.txt" "$WORK/backup-copy.txt" --no-progress
 run sha256sum "$WORK/sample.txt" "$WORK/backup-copy.txt"
+echo "Anonymous (unsigned) request straight to MinIO must be refused:"
+ANON=$(curl -s -o /dev/null -w '%{http_code}' "$S3_LOCAL/$S3_BUCKET/backups/$RUN_ID/$FILE_ID/sample.txt")
+echo "HTTP $ANON (403 = private bucket, objects not publicly accessible)"
 pause
 
 step "A4. Simulate loss: delete ONLY the original object"

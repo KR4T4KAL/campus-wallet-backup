@@ -1,0 +1,19 @@
+RUN_ID=CWFB-s23068929-RUN01  commit=8448ca7  started=2026-12-20 15:18:02 +0500
+
+[1;36m=== MinIO and the private bucket ===[0m
+[2m$ docker compose up -d minio[0m
+ Network campus-wallet-backup_default Creating 
+ Network campus-wallet-backup_default Created 
+ Container campus-wallet-backup-minio-1 Creating 
+ Container campus-wallet-backup-minio-1 Created 
+ Container campus-wallet-backup-minio-1 Starting 
+ Container campus-wallet-backup-minio-1 Started 
+bucket cwfb-s23068929 already exists
+[2m$ aws_s3 s3api put-bucket-versioning --bucket cwfb-s23068929 --versioning-configuration Status=Enabled[0m
+
+[1;36m=== yb1, then yb2 and yb3 join it ===[0m
+[2m$ docker compose up -d yb1[0m
+ Container campus-wallet-backup-yb1-1 Creating 
+ Container campus-wallet-backup-yb1-1 Created 
+ Container campus-wallet-backup-yb1-1 Starting 
+ Container campus-wallet-backup-yb1-1 Started 

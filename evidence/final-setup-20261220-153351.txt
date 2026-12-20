@@ -1,0 +1,177 @@
+RUN_ID=CWFB-s23068929-RUN01  commit=8448ca7  started=2026-12-20 15:33:51 +0500
+
+[1;36m=== MinIO and the private bucket ===[0m
+[2m$ docker compose up -d minio[0m
+ Container campus-wallet-backup-minio-1 Running 
+bucket cwfb-s23068929 already exists
+[2m$ aws_s3 s3api put-bucket-versioning --bucket cwfb-s23068929 --versioning-configuration Status=Enabled[0m
+
+[1;36m=== yb1, then yb2 and yb3 join it ===[0m
+[2m$ docker compose up -d yb1[0m
+ Container campus-wallet-backup-yb1-1 Running 
+[2m$ docker compose up -d yb2 yb3[0m
+ Container campus-wallet-backup-yb3-1 Running 
+ Container campus-wallet-backup-yb2-1 Running 
+waiting for 3 nodes in yb_servers() (3 nodes)
+[2m$ ysql -c SELECT host,port,node_type,cloud,region,zone FROM yb_servers() ORDER BY host;[0m
+ host | port | node_type | cloud  |   region    | zone  
+------+------+-----------+--------+-------------+-------
+ yb1  | 5433 | primary   | cloud1 | datacenter1 | rack1
+ yb2  | 5433 | primary   | cloud1 | datacenter1 | rack1
+ yb3  | 5433 | primary   | cloud1 | datacenter1 | rack1
+(3 rows)
+
+[2m$ docker compose exec -T yb1 bin/yugabyted status --base_dir=/home/yugabyte/yb_data[0m
+/ Fetching status...- Fetching status...\ Fetching status...[2K
++-----------------------------------------------------------------------------------------+
+|                                        yugabyted                                        |
++-----------------------------------------------------------------------------------------+
+| Status     : Running.                                                                   |
+| YSQL Status: Ready                                                                      |
+| Replication Factor: 3                                                                          |
+| YugabyteDB UI: http://yb1:15433                                                           |
+| JDBC       : jdbc:postgresql://yb1:5433/yugabyte?user=yugabyte&password=yugabyte        |
+| YSQL       : bin/ysqlsh -h yb1  -U yugabyte -d yugabyte                                 |
+| YCQL       : bin/ycqlsh yb1 9042 -u cassandra                                           |
+| Data Dir   : /home/yugabyte/yb_data/data                                                |
+| Log Dir    : /home/yugabyte/yb_data/logs                                                |
+| Universe UUID: df4bc0af-7c3e-422c-9f20-ea016631c2cf                                       |
++-----------------------------------------------------------------------------------------+
+Effective isolation level for READ COMMITTED transactions:
+SET
+read committed
+
+[1;36m=== API and both backup workers ===[0m
+[2m$ docker compose up -d --build api backup-worker-1 backup-worker-2[0m
+ Image campus-wallet-backup-backup-worker-1 Building 
+ Image campus-wallet-backup-backup-worker-2 Building 
+ Image campus-wallet-backup-api Building 
+#1 [internal] load local bake definitions
+#1 reading from stdin 1.53kB 0.0s done
+#1 DONE 0.0s
+
+#2 [api internal] load build definition from Dockerfile
+#2 transferring dockerfile: 302B done
+#2 DONE 0.0s
+
+#3 [backup-worker-2 internal] load metadata for docker.io/library/python:3.12-slim
+#3 DONE 0.0s
+
+#4 [backup-worker-2 internal] load .dockerignore
+#4 transferring context: 2B done
+#4 DONE 0.0s
+
+#5 [api 1/7] FROM docker.io/library/python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+#5 resolve docker.io/library/python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 0.0s done
+#5 DONE 0.0s
+
+#6 [backup-worker-1 internal] load build context
+#6 transferring context: 85.46kB 0.0s done
+#6 DONE 0.0s
+
+#7 [backup-worker-2 4/7] RUN pip install --no-cache-dir -r requirements.txt
+#7 CACHED
+
+#8 [backup-worker-2 5/7] COPY app ./app
+#8 CACHED
+
+#9 [backup-worker-2 2/7] WORKDIR /service
+#9 CACHED
+
+#10 [backup-worker-2 3/7] COPY requirements.txt .
+#10 CACHED
+
+#11 [backup-worker-2 6/7] COPY scripts ./scripts
+#11 CACHED
+
+#12 [backup-worker-2 7/7] COPY tests ./tests
+#12 CACHED
+
+#11 [api 6/7] COPY scripts ./scripts
+#11 CACHED
+
+#7 [api 4/7] RUN pip install --no-cache-dir -r requirements.txt
+#7 CACHED
+
+#9 [api 2/7] WORKDIR /service
+#9 CACHED
+
+#10 [api 3/7] COPY requirements.txt .
+#10 CACHED
+
+#8 [api 5/7] COPY app ./app
+#8 CACHED
+
+#12 [backup-worker-1 7/7] COPY tests ./tests
+#12 CACHED
+
+#13 [api] exporting to image
+#13 exporting layers done
+#13 exporting manifest sha256:45ece9e17ecb49498e7c1e2c70baa64b9fd0e380b6cc18b0775a4a6dec614b0e 0.0s done
+#13 exporting config sha256:dc3f0b1b4e9f22641c59d14fb33d458cc52e4a658af705315d1f05cd5bc7d53c 0.0s done
+#13 exporting attestation manifest sha256:e3c06ed87129ec8f42545c9936d77ab10c78ee550b4f5737893d55430a27e21f 0.1s done
+#13 exporting manifest list sha256:5f4bd5ec42b34b899284e50632910efd165660e565ec4f97a18567d3cb26ae66
+#13 exporting manifest list sha256:5f4bd5ec42b34b899284e50632910efd165660e565ec4f97a18567d3cb26ae66 0.0s done
+#13 naming to docker.io/library/campus-wallet-backup-api:latest done
+#13 unpacking to docker.io/library/campus-wallet-backup-api:latest
+#13 unpacking to docker.io/library/campus-wallet-backup-api:latest 1.3s done
+#13 DONE 1.5s
+
+#14 [backup-worker-2] exporting to image
+#14 exporting layers done
+#14 exporting manifest sha256:6cd9139aa30ff89d5b0c4290179c808503a2ad28936940698e4c50a9b38d3df5 0.0s done
+#14 exporting config sha256:c23bf4542a128b35247b1e0399d4ca2918db113386193779f0e2021e09e14404 0.0s done
+#14 exporting attestation manifest sha256:d751a41e660d731775a661ea7e51d95b381919e8cbdd17073c6741cb16b1b089 0.1s done
+#14 exporting manifest list sha256:0a5a6e61895d2b5b7d2da79d208981ff9c446b5c421baee72a075bde09f0e37a 0.0s done
+#14 naming to docker.io/library/campus-wallet-backup-backup-worker-2:latest done
+#14 unpacking to docker.io/library/campus-wallet-backup-backup-worker-2:latest 1.3s done
+#14 DONE 1.5s
+
+#15 [backup-worker-1] exporting to image
+#15 exporting layers done
+#15 exporting manifest sha256:eb0c9ca61ac4fd337ec8132bd7adae82d4a08c55a70ae9438996c3ac9cfdef5d 0.0s done
+#15 exporting config sha256:1079d4cc8ec277bd2d34cf7cfa6f06a5b3cd388a6c05c1dc94de871b360b0085 0.0s done
+#15 exporting attestation manifest sha256:b59ae7998b58569e91b9af52ce7d2fa4b826d0eae1d6bd272a8f963885b16bac 0.1s done
+#15 exporting manifest list sha256:a12eabf989d786b5834332a84c78f213cc44b415fc6e084777ae66e14d386ea9 0.0s done
+#15 naming to docker.io/library/campus-wallet-backup-backup-worker-1:latest done
+#15 unpacking to docker.io/library/campus-wallet-backup-backup-worker-1:latest 1.3s done
+#15 DONE 1.5s
+
+#16 [backup-worker-2] resolving provenance for metadata file
+#16 DONE 0.0s
+
+#17 [api] resolving provenance for metadata file
+#17 DONE 0.0s
+
+#18 [backup-worker-1] resolving provenance for metadata file
+#18 DONE 0.0s
+ Image campus-wallet-backup-api Built 
+ Image campus-wallet-backup-backup-worker-1 Built 
+ Image campus-wallet-backup-backup-worker-2 Built 
+ Container campus-wallet-backup-minio-1 Running 
+ Container campus-wallet-backup-yb1-1 Running 
+ Container campus-wallet-backup-backup-worker-2-1 Recreate 
+ Container campus-wallet-backup-api-1 Recreate 
+ Container campus-wallet-backup-backup-worker-1-1 Recreate 
+ Container campus-wallet-backup-api-1 Recreated 
+ Container campus-wallet-backup-backup-worker-1-1 Recreated 
+ Container campus-wallet-backup-backup-worker-2-1 Recreated 
+ Container campus-wallet-backup-api-1 Starting 
+ Container campus-wallet-backup-backup-worker-2-1 Starting 
+ Container campus-wallet-backup-backup-worker-1-1 Starting 
+ Container campus-wallet-backup-api-1 Started 
+ Container campus-wallet-backup-backup-worker-2-1 Started 
+ Container campus-wallet-backup-backup-worker-1-1 Started 
+{"status":"ok","run_id":"CWFB-s23068929-RUN01"}
+[2m$ docker compose ps[0m
+NAME                                     IMAGE                                           COMMAND                  SERVICE           CREATED          STATUS                            PORTS
+campus-wallet-backup-api-1               campus-wallet-backup-api                        "uvicorn app.main:ap…"   api               4 seconds ago    Up 2 seconds (health: starting)   127.0.0.1:8000->8000/tcp
+campus-wallet-backup-backup-worker-1-1   campus-wallet-backup-backup-worker-1            "python -m app.worker"   backup-worker-1   4 seconds ago    Up 2 seconds                      8000/tcp
+campus-wallet-backup-backup-worker-2-1   campus-wallet-backup-backup-worker-2            "python -m app.worker"   backup-worker-2   4 seconds ago    Up 2 seconds                      8000/tcp
+campus-wallet-backup-minio-1             coollabsio/minio:RELEASE.2025-10-15T17-29-55Z   "/usr/bin/docker-ent…"   minio             22 seconds ago   Up 22 seconds                     127.0.0.1:9000-9001->9000-9001/tcp
+campus-wallet-backup-yb1-1               yugabytedb/yugabyte:2026.1.3.2-b1               "/sbin/tini -- bin/y…"   yb1               22 seconds ago   Up 22 seconds                     127.0.0.1:5433->5433/tcp, 127.0.0.1:15433->15433/tcp
+campus-wallet-backup-yb2-1               yugabytedb/yugabyte:2026.1.3.2-b1               "/sbin/tini -- bin/y…"   yb2               22 seconds ago   Up 22 seconds                     5433/tcp, 6379/tcp, 7000/tcp, 7100/tcp, 7200/tcp, 9000/tcp, 9042/tcp, 9100/tcp, 10100/tcp, 11000/tcp, 12000/tcp, 18018/tcp
+campus-wallet-backup-yb3-1               yugabytedb/yugabyte:2026.1.3.2-b1               "/sbin/tini -- bin/y…"   yb3               22 seconds ago   Up 22 seconds                     5433/tcp, 6379/tcp, 7000/tcp, 7100/tcp, 7200/tcp, 9000/tcp, 9042/tcp, 9100/tcp, 10100/tcp, 11000/tcp, 12000/tcp, 18018/tcp
+
+Setup finished. YugabyteDB UI: http://localhost:15433   MinIO console: http://localhost:9001
+Evidence log: evidence/final-setup-20261220-153351.txt

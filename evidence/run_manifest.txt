@@ -2,18 +2,22 @@ Student name / student ID:
 RUN_ID: CWFB-s23068929-RUN01
 Git repository: https://github.com/KR4T4KAL/campus-wallet-backup.git
 Final commit hash: ee6dd6ff858223edf07b6b6cd8cd2ee6fb742862
-Endterm tag: endterm-pre-defense
-Host machine (OS, CPU, RAM):
-Docker / Docker Compose version:
-MinIO endpoint (local run: http://localhost:9000):
-S3 bucket name (mask the middle if required):
-Test start/end time with timezone:
-Integration test result:
-Worker-recovery test result: (final project)
-DB-node failure test result: (final project)
-Load-test result summary: (final project)
-Known limitations:
+Final tag: final-release
+Host machine (OS, CPU, RAM): Windows 11 pro, Ryzen 7640hs, 16gb ddr5
+Docker / Docker Compose version:29.2.1 / 5.1.0
+MinIO endpoint (local run: http://localhost:9000):http://localhost:9000
+S3 bucket name (mask the middle if required):cwfb-s23****29
+Test start/end time with timezone: 14:22 / 15:33
+Integration test result: 20 passed, 5 warnings in 29.70s
+Worker-recovery test result: worker-1 killed mid-job; worker-2 reclaimed it after the lease expired (attempts 1 → 2) and VERIFIED; frozen worker's late completion ignored
+DB-node failure test result: yb2 down: writes continued; yb2+yb3 down: transfer failed with 503 / timed out, no fake success; recovered in 0.1 s; total balance unchanged
+Load-test result summary:
+1,50,7.59,6.59,148.12,167.5,0
+5,50,2.44,20.52,228.42,264.76,0
+10,50,2.55,19.57,414.32,809.25,0
+
+Known limitations:Single host, backups on the same MinIO as originals, MinIO and DB do not commit together, local deployment only
 Local deployment record (complete this part when you finish B8):
-Docker Compose project name:
-Deployment smoke-test results (health, transfer, restore):
-Redeploy result (data survived the restart):
+Docker Compose project name: campus-wallet-backup
+Deployment smoke-test results (health, transfer, restore):health OK, transfer + idempotent retry OK, receipt backup hashes match, restore byte-identical — SMOKE TEST PASSED
+Redeploy result (data survived the restart):reconciliation before and after identical — DATA SURVIVED REDEPLOY

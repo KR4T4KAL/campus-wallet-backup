@@ -1,0 +1,93 @@
+RUN_ID=CWFB-s23068929-RUN01  commit=8448ca7  started=2026-12-20 15:27:39 +0500
+
+[1;36m=== 1. RUN_ID, commit, topology and health ===[0m
+RUN_ID CWFB-s23068929-RUN01   commit 8448ca7   tag final-release
+[2m$ docker compose ps --format table {{.Service}}\t{{.Status}}\t{{.Ports}}[0m
+SERVICE           STATUS                   PORTS
+api               Up 2 minutes (healthy)   127.0.0.1:8000->8000/tcp
+backup-worker-1   Up 2 minutes             8000/tcp
+backup-worker-2   Up 2 minutes             8000/tcp
+minio             Up 9 minutes             127.0.0.1:9000-9001->9000-9001/tcp
+yb1               Up 9 minutes             127.0.0.1:5433->5433/tcp, 127.0.0.1:15433->15433/tcp
+yb2               Up 3 minutes             5433/tcp, 6379/tcp, 7000/tcp, 7100/tcp, 7200/tcp, 9000/tcp, 9042/tcp, 9100/tcp, 10100/tcp, 11000/tcp, 12000/tcp, 18018/tcp
+yb3               Up 3 minutes             5433/tcp, 6379/tcp, 7000/tcp, 7100/tcp, 7200/tcp, 9000/tcp, 9042/tcp, 9100/tcp, 10100/tcp, 11000/tcp, 12000/tcp, 18018/tcp
+[2m$ curl -s http://localhost:8000/health[0m
+{"status":"ok","run_id":"CWFB-s23068929-RUN01"}
+nodes in yb_servers(): 3
+
+[1;36m=== 2. Create two accounts and transfer 25.00 atomically ===[0m
+Alice 96ff2d78-19b4-4b13-b7e0-203c8a01e2a9  balance 1000.00
+Bob   77144687-45a7-4c35-8a1d-871e49512991  balance 100.00
+{"transfer_id":"92115853-28bf-48c8-8f8d-50e7efe71bb4","run_id":"CWFB-s23068929-RUN01","idempotency_key":"pay-CWFB-s23068929-RUN01-152739","from_account":"96ff2d78-19b4-4b13-b7e0-203c8a01e2a9","to_account":"77144687-45a7-4c35-8a1d-871e49512991","amount":"25.00","status":"RECEIPT_PENDING","receipt":{"file_id":"5107a8e4-1ed8-4b39-a42d-5b4a701d2e88","run_id":"CWFB-s23068929-RUN01","owner_name":"wallet-service","original_name":"receipt-92115853-28bf-48c8-8f8d-50e7efe71bb4.json","file_kind":"RECEIPT","transfer_id":"92115853-28bf-48c8-8f8d-50e7efe71bb4","sha256":null,"size_bytes":null,"status":"PENDING"}}  [HTTP 201]
+Alice balance 975.00   Bob balance 125.00
+Ledger entries for transfer 92115853-28bf-48c8-8f8d-50e7efe71bb4:
+[{"entry_id":"0678df88-39b4-4b8e-8ca2-d41bf6554a9b","account_id":"77144687-45a7-4c35-8a1d-871e49512991","direction":"CREDIT","amount":"25.00"},{"entry_id":"2d8b465e-9dba-4872-8b2f-f8e03cdb4de1","account_id":"96ff2d78-19b4-4b13-b7e0-203c8a01e2a9","direction":"DEBIT","amount":"25.00"}]
+PASS  Alice 975.00 and Bob 125.00
+PASS  one DEBIT and one CREDIT
+
+[1;36m=== 3. Repeat the same Idempotency-Key: no second transfer ===[0m
+{"transfer_id":"92115853-28bf-48c8-8f8d-50e7efe71bb4","run_id":"CWFB-s23068929-RUN01","idempotency_key":"pay-CWFB-s23068929-RUN01-152739","from_account":"96ff2d78-19b4-4b13-b7e0-203c8a01e2a9","to_account":"77144687-45a7-4c35-8a1d-871e49512991","amount":"25.00","status":"RECEIPT_PENDING","receipt":{"file_id":"5107a8e4-1ed8-4b39-a42d-5b4a701d2e88","run_id":"CWFB-s23068929-RUN01","owner_name":"wallet-service","original_name":"receipt-92115853-28bf-48c8-8f8d-50e7efe71bb4.json","file_kind":"RECEIPT","transfer_id":"92115853-28bf-48c8-8f8d-50e7efe71bb4","sha256":null,"size_bytes":null,"status":"PENDING"}}  [HTTP 200]
+PASS  same transfer_id, HTTP 200
+PASS  balances unchanged
+PASS  still two ledger entries
+
+[1;36m=== 4. Deterministic receipt and its verified backup ===[0m
+{"transfer_id":"92115853-28bf-48c8-8f8d-50e7efe71bb4","run_id":"CWFB-s23068929-RUN01","idempotency_key":"pay-CWFB-s23068929-RUN01-152739","from_account":"96ff2d78-19b4-4b13-b7e0-203c8a01e2a9","to_account":"77144687-45a7-4c35-8a1d-871e49512991","amount":"25.00","status":"RECEIPT_READY","receipt":{"file_id":"5107a8e4-1ed8-4b39-a42d-5b4a701d2e88","run_id":"CWFB-s23068929-RUN01","owner_name":"wallet-service","original_name":"receipt-92115853-28bf-48c8-8f8d-50e7efe71bb4.json","file_kind":"RECEIPT","transfer_id":"92115853-28bf-48c8-8f8d-50e7efe71bb4","sha256":"d664cf0657fc7e367787c17c01d8b68f2fa4e87686d0a326e5e7affd45cb08d4","size_bytes":499,"status":"BACKED_UP"}}
+{"file":{"file_id":"5107a8e4-1ed8-4b39-a42d-5b4a701d2e88","run_id":"CWFB-s23068929-RUN01","owner_name":"wallet-service","original_name":"receipt-92115853-28bf-48c8-8f8d-50e7efe71bb4.json","file_kind":"RECEIPT","transfer_id":"92115853-28bf-48c8-8f8d-50e7efe71bb4","sha256":"d664cf0657fc7e367787c17c01d8b68f2fa4e87686d0a326e5e7affd45cb08d4","size_bytes":499,"status":"BACKED_UP"},"backup_job":{"status":"VERIFIED","worker_id":"worker-2","attempts":1,"last_error":null}}
+[2m$ sha256sum demo-work/final-152739/receipt-original.json demo-work/final-152739/receipt-backup.json[0m
+d664cf0657fc7e367787c17c01d8b68f2fa4e87686d0a326e5e7affd45cb08d4 *demo-work/final-152739/receipt-original.json
+d664cf0657fc7e367787c17c01d8b68f2fa4e87686d0a326e5e7affd45cb08d4 *demo-work/final-152739/receipt-backup.json
+[2m$ cat demo-work/final-152739/receipt-original.json[0m
+{
+  "amount": "25.00",
+  "from_account": "96ff2d78-19b4-4b13-b7e0-203c8a01e2a9",
+  "ledger": [
+    {
+      "account_id": "77144687-45a7-4c35-8a1d-871e49512991",
+      "amount": "25.00",
+      "direction": "CREDIT"
+    },
+    {
+      "account_id": "96ff2d78-19b4-4b13-b7e0-203c8a01e2a9",
+      "amount": "25.00",
+      "direction": "DEBIT"
+    }
+  ],
+  "run_id": "CWFB-s23068929-RUN01",
+  "to_account": "77144687-45a7-4c35-8a1d-871e49512991",
+  "transfer_id": "92115853-28bf-48c8-8f8d-50e7efe71bb4"
+}
+[2m$ aws_s3 s3 ls s3://cwfb-s23068929/originals/CWFB-s23068929-RUN01/receipts/92115853-28bf-48c8-8f8d-50e7efe71bb4.json[0m
+2026-12-20 15:27:43        499 92115853-28bf-48c8-8f8d-50e7efe71bb4.json
+[2m$ aws_s3 s3 ls s3://cwfb-s23068929/backups/CWFB-s23068929-RUN01/5107a8e4-1ed8-4b39-a42d-5b4a701d2e88/ --recursive[0m
+2026-12-20 15:27:43        499 backups/CWFB-s23068929-RUN01/5107a8e4-1ed8-4b39-a42d-5b4a701d2e88/receipt-92115853-28bf-48c8-8f8d-50e7efe71bb4.json
+PASS  transfer RECEIPT_READY
+PASS  original and backup receipt identical
+PASS  receipt names RUN_ID and transfer
+
+[1;36m=== 5. Endterm recovery inside the integrated system: lose an original, restore it ===[0m
+{"file_id":"59886522-52de-4540-81fc-d6b399149cb3","sha256":"9f6b7100699f54123e7524fd5c5106d84da5a3221200cb25851bf709345a537c","status":"UPLOADED","run_id":"CWFB-s23068929-RUN01"}
+[2m$ docker compose exec -T api python scripts/simulate_loss.py originals/CWFB-s23068929-RUN01/59886522-52de-4540-81fc-d6b399149cb3/sample.txt[0m
+Deleted original object for the recovery exercise: originals/CWFB-s23068929-RUN01/59886522-52de-4540-81fc-d6b399149cb3/sample.txt
+head-object: original is gone (404)
+{"file_id":"59886522-52de-4540-81fc-d6b399149cb3","status":"RESTORED","restored_key":"restored/CWFB-s23068929-RUN01/59886522-52de-4540-81fc-d6b399149cb3/sample.txt","sha256":"9f6b7100699f54123e7524fd5c5106d84da5a3221200cb25851bf709345a537c","restored_sha256":"9f6b7100699f54123e7524fd5c5106d84da5a3221200cb25851bf709345a537c","checksum_match":true}
+[2m$ sha256sum demo-work/final-152739/sample.txt demo-work/final-152739/restored.txt[0m
+9f6b7100699f54123e7524fd5c5106d84da5a3221200cb25851bf709345a537c *demo-work/final-152739/sample.txt
+9f6b7100699f54123e7524fd5c5106d84da5a3221200cb25851bf709345a537c *demo-work/final-152739/restored.txt
+PASS  restored file byte-identical
+
+[1;36m=== 6. Reconciliation ===[0m
+RUN_ID                     CWFB-s23068929-RUN01
+accounts                   27
+total balance              53682.50
+negative balances          0
+transfers                  820  (value moved 1132.34)
+ledger entries             1640  (expected 1640)
+invariant violations       0
+transfer status            {'RECEIPT_READY': 820}
+receipts file/job status   {'BACKED_UP/VERIFIED': 820}
+RECONCILIATION OK
+
+[1;36m=== Result ===[0m
+SMOKE TEST PASSED
+Evidence log: evidence/final-demo-20261220-152739.txt

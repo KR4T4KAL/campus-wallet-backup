@@ -1,0 +1,10 @@
+RUN_ID                     CWFB-s23068929-RUN01
+accounts                   27
+total balance              53682.50
+negative balances          0
+transfers                  820  (value moved 1132.34)
+ledger entries             1640  (expected 1640)
+invariant violations       0
+transfer status            {'RECEIPT_READY': 820}
+receipts file/job status   {'BACKED_UP/VERIFIED': 820}
+RECONCILIATION OK

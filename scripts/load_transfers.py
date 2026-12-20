@@ -6,6 +6,7 @@ Environment (same names as the reference script, plus optional extras):
   CONCURRENCY=5        parallel clients
   DURATION_SECONDS=0   if > 0: keep sending for this many seconds instead (B6)
   AMOUNT=1.00          amount of every transfer
+  PAUSE_MS=0           pause of each client between its requests (small steady workload)
   TIMELINE=0           1 = also print one line per second (on in duration mode)
 
 Every request uses a fresh Idempotency-Key. A request that times out or loses
@@ -30,6 +31,7 @@ count = int(os.getenv("REQUEST_COUNT", "50"))
 workers = int(os.getenv("CONCURRENCY", "5"))
 duration = float(os.getenv("DURATION_SECONDS", "0"))
 amount = os.getenv("AMOUNT", "1.00")
+pause = float(os.getenv("PAUSE_MS", "0")) / 1000
 timeline = os.getenv("TIMELINE", "1" if duration else "0") == "1"
 headers = {"X-Admin-Token": token}
 
@@ -67,6 +69,8 @@ def client_loop():
             latency = (time.perf_counter() - sent) * 1000
             with lock:
                 results.append((sent - started, status, latency, detail))
+            if pause:
+                time.sleep(pause)
 
 threads = [threading.Thread(target=client_loop) for _ in range(workers)]
 for t in threads:

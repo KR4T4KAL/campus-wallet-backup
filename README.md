@@ -58,6 +58,40 @@ Every change is a separate commit (`git log --oneline`).
 └── restored/<RUN_ID>/<file_id>/<file name>    copy of the backup by POST /files/{id}/restore
 ```
 
+## Final project quick start (Windows + Docker Desktop)
+
+Same tools as the endterm (Git Bash, Docker Desktop, AWS CLI). The full stack needs about 8 GB of free RAM: close heavy applications first and watch `docker stats`.
+
+```bash
+# .env: three-node DATABASE_URL and COMPOSE_PROFILES=cluster (see .env.example)
+bash scripts/final_setup.sh            # B1: yb1 + yb2 + yb3, both workers, health
+bash scripts/final_demo.sh             # B2-B4 + endterm restore + B7; also the B8 smoke test
+bash scripts/race_demo.sh              # B3: two 80.00 transfers from 100.00 -> 201 + 409, balance 20.00
+bash scripts/lease_demo.sh             # B5: worker crash and frozen-worker lease recovery
+bash scripts/raft_experiment.sh --pause   # B6 + B7: one node down, two nodes down, recovery
+bash scripts/tablet_leaders.sh         # per-tablet Raft leaders at any moment
+docker compose exec -T api python scripts/reconcile.py   # B7 reconciliation
+docker compose exec -T api pytest -q tests/                # all tests
+bash scripts/load_levels.sh            # B9: 1, 5, 10 clients x 50 transfers + CSV
+```
+
+Every script writes a timestamped log to `evidence/`. `bash scripts/final_demo.sh --pause` is the live-defense version and stops after each step. Deployment from the release tag is described in `DEPLOYMENT.md`.
+
+### Final-project changes to the reference code
+
+| Change | File | Why |
+|---|---|---|
+| Transfer transaction retried on `OperationalError` (40001 serialization failure, 40P01 deadlock, lost connection), up to 5 attempts with backoff | `app/main.py` | Under snapshot isolation the loser of a last-balance race fails with 40001; after a retry it re-reads the balance and gets 409. Safe: a committed transfer is found again by its `Idempotency-Key` |
+| Remaining database errors answered as **503** `Database unavailable` | `app/main.py` | Honest failure during quorum loss instead of a bare 500 |
+| `connect_timeout` (5 s) and `statement_timeout` (15 s) on every connection | `app/db.py`, `app/config.py` | A query against tablets without a Raft leader fails instead of hanging |
+| `GET /accounts/{account_id}` | `app/main.py` | Show one balance during the demo |
+| Load script records timeouts/refusals, duration mode with per-second timeline, `PAUSE_MS` | `scripts/load_transfers.py` | The reference crashed on the first timeout of the failure experiment |
+| Reconciliation script | `scripts/reconcile.py` | B7 totals and double-entry invariant in one command |
+| Step scripts for B1, B3, B5, B6, B8, B9 | `scripts/*.sh` | Repeatable runs with saved evidence |
+| `tests/test_wallet_final.py` (6 tests) | tests | Race, idempotent retry, conservation, ledger invariant, deterministic receipt |
+
+**Lease experiment:** `docker compose stop` sends SIGTERM, which the worker (PID 1 in its container) ignores, so Docker waits 10 s and the job finishes before the kill. The demo therefore uses `docker compose kill` (a real crash) and `docker compose pause` (a stalled worker whose late completion must be rejected).
+
 ## Architecture
 
 FastAPI writes wallet and catalogue data to YugabyteDB YSQL. Ordinary uploads and generated wallet receipts are stored in MinIO, a self-hosted S3-compatible object store running on your own machine, under `originals/`. Backup workers copy objects to `backups/`, download them again, and compare SHA-256 hashes before marking jobs `VERIFIED`. Restore copies a verified backup to `restored/` and verifies the restored bytes.
@@ -114,6 +148,7 @@ Check membership through `yb_servers()`. Inspect Raft leadership in the Yugabyte
 | GET | `/health` | Check YugabyteDB, MinIO (S3), and `RUN_ID` |
 | POST | `/accounts` | Create a wallet account |
 | GET | `/accounts` | List accounts for the current run |
+| GET | `/accounts/{account_id}` | Read one account and its balance |
 | POST | `/transfers` | Make an idempotent atomic transfer |
 | GET | `/transfers/{transfer_id}` | Read a transfer and receipt metadata |
 | GET | `/ledger/{transfer_id}` | Read its DEBIT and CREDIT entries |
@@ -131,6 +166,7 @@ Run tests only against your own environment and test `RUN_ID`:
 
 ```bash
 docker compose exec api pytest -q tests/test_integration.py
+docker compose exec api pytest -q tests/        # all 20 tests
 ```
 
 For the short endterm defense, run only:

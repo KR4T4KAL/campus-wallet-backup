@@ -1,14 +1,17 @@
 import hashlib
 import io
 import json
+import logging
+import random
 import re
+import time
 import uuid
 from contextlib import asynccontextmanager
 from decimal import Decimal
 
 import psycopg
 from botocore.exceptions import BotoCoreError, ClientError
-from fastapi import FastAPI, File, Header, HTTPException, Query, UploadFile
+from fastapi import FastAPI, File, Header, HTTPException, Query, Request, UploadFile
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
@@ -23,6 +26,22 @@ async def lifespan(_app):
 
 app = FastAPI(title="Campus Wallet and File Recovery Lab", lifespan=lifespan)
 MAX_FILE_BYTES = 5 * 1024 * 1024
+log = logging.getLogger("api")
+
+# A transfer is retried after psycopg.OperationalError: YugabyteDB reports write
+# conflicts between concurrent transactions as serialization failures (SQLSTATE
+# 40001) or deadlocks (40P01), and a lost connection means the node we talked to
+# went away. The transaction was rolled back in each case; if a COMMIT had in
+# fact succeeded, the retry finds the transfer by its Idempotency-Key instead of
+# posting it twice. A statement timeout (QueryCanceled) is not retried: the
+# cluster is not answering, so the client gets an honest 503 at once.
+MAX_TRANSFER_ATTEMPTS = 5
+
+@app.exception_handler(psycopg.OperationalError)
+async def database_unavailable(_request: Request, exc: psycopg.OperationalError):
+    """Report a database outage or timeout honestly as 503, never as success."""
+    return JSONResponse(status_code=503,
+                        content={"detail": f"Database unavailable: {type(exc).__name__}"})
 UNSAFE_NAME_CHARS = re.compile(r"[^A-Za-z0-9._-]")
 
 def safe_filename(name):
@@ -123,6 +142,17 @@ def list_accounts():
         return [{"account_id": str(r["account_id"]), "owner_name": r["owner_name"],
                  "balance": money(r["balance"])} for r in cur.fetchall()]
 
+@app.get("/accounts/{account_id}")
+def read_account(account_id: uuid.UUID):
+    with connect() as conn, conn.cursor() as cur:
+        cur.execute("SELECT * FROM accounts WHERE account_id=%s AND run_id=%s",
+                    (account_id, settings.run_id))
+        row = cur.fetchone()
+    if not row:
+        raise HTTPException(404, "Account not found")
+    return {"account_id": str(row["account_id"]), "owner_name": row["owner_name"],
+            "balance": money(row["balance"]), "run_id": row["run_id"]}
+
 @app.post("/transfers", status_code=201)
 def transfer(body: TransferIn, idempotency_key: str = Header(alias="Idempotency-Key"),
              x_admin_token: str | None = Header(default=None)):
@@ -131,7 +161,18 @@ def transfer(body: TransferIn, idempotency_key: str = Header(alias="Idempotency-
         raise HTTPException(422, "Sender and receiver must be different")
     if not 3 <= len(idempotency_key) <= 100:
         raise HTTPException(422, "Idempotency-Key must contain 3–100 characters")
+    for attempt in range(1, MAX_TRANSFER_ATTEMPTS + 1):
+        try:
+            return post_transfer_once(body, idempotency_key)
+        except psycopg.OperationalError as exc:
+            if isinstance(exc, psycopg.errors.QueryCanceled) or attempt == MAX_TRANSFER_ATTEMPTS:
+                raise  # answered as 503 by database_unavailable()
+            log.warning("transfer retry key=%s attempt=%s after %s",
+                        idempotency_key, attempt, type(exc).__name__)
+            time.sleep(0.05 * 2 ** (attempt - 1) + random.uniform(0, 0.05))
 
+def post_transfer_once(body, idempotency_key):
+    """One attempt of the atomic transfer: everything commits or nothing does."""
     with connect() as conn, conn.cursor() as cur:
         cur.execute("SELECT * FROM transfers WHERE run_id=%s AND idempotency_key=%s",
                     (settings.run_id, idempotency_key))

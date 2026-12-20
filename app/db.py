@@ -8,7 +8,19 @@ from .config import settings
 log = logging.getLogger("db")
 
 def connect():
-    return psycopg.connect(settings.database_url, row_factory=dict_row)
+    """Open a connection with a connect timeout and a per-statement timeout.
+
+    With a multi-host DATABASE_URL (yb1,yb2,yb3), libpq tries the next host
+    when one is down; connect_timeout bounds each attempt. statement_timeout
+    makes a query fail with an error instead of hanging when the tablets it
+    needs have no Raft leader (for example, two of three nodes stopped).
+    """
+    return psycopg.connect(
+        settings.database_url,
+        row_factory=dict_row,
+        connect_timeout=settings.db_connect_timeout_seconds,
+        options=f"-c statement_timeout={settings.db_statement_timeout_ms}",
+    )
 
 def init_db(attempts=30, delay_seconds=2):
     """Create the schema, retrying while YugabyteDB is still starting.
@@ -24,6 +36,9 @@ def init_db(attempts=30, delay_seconds=2):
         try:
             with connect() as conn:
                 with conn.cursor() as cur:
+                    # DDL on a fresh multi-node cluster can take longer than the
+                    # normal request timeout, so lift it for schema creation only.
+                    cur.execute("SET statement_timeout = 0")
                     cur.execute(schema)
                 conn.commit()
             return

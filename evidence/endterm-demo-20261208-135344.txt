@@ -1,0 +1,31 @@
+
+[1;36m=== Run information ===[0m
+RUN_ID      : CWFB-s23068929-RUN01
+Git commit  : c565023
+Started at  : 2026-12-08 13:53:45 +0500
+[2m$ curl -s http://localhost:8000/health[0m
+{"status":"ok","run_id":"CWFB-s23068929-RUN01"}
+[2m$ docker compose ps[0m
+NAME                                     IMAGE                                           COMMAND                  SERVICE           CREATED          STATUS                             PORTS
+campus-wallet-backup-api-1               campus-wallet-backup-api                        "uvicorn app.main:ap…"   api               29 seconds ago   Up 27 seconds (health: starting)   127.0.0.1:8000->8000/tcp
+campus-wallet-backup-backup-worker-1-1   campus-wallet-backup-backup-worker-1            "python -m app.worker"   backup-worker-1   29 seconds ago   Up 27 seconds                      8000/tcp
+campus-wallet-backup-minio-1             coollabsio/minio:RELEASE.2025-10-15T17-29-55Z   "/usr/bin/docker-ent…"   minio             17 hours ago     Up 5 minutes                       127.0.0.1:9000-9001->9000-9001/tcp
+campus-wallet-backup-yb1-1               yugabytedb/yugabyte:2026.1.3.2-b1               "/sbin/tini -- bin/y…"   yb1               2 minutes ago    Up 2 minutes                       127.0.0.1:5433->5433/tcp, 127.0.0.1:15433->15433/tcp
+[Enter] to continue...
+[1;36m=== A3. Create a sample file containing the RUN_ID and upload it ===[0m
+Campus recovery evidence for CWFB-s23068929-RUN01
+{"file_id":"0ce19b56-f0c2-451a-bc04-43fb81d70c14","sha256":"fd278542553140048d2845f929346632e7b6531cd0bf052d127112844d0d5f31","status":"UPLOADED","run_id":"CWFB-s23068929-RUN01"}
+FILE_ID=0ce19b56-f0c2-451a-bc04-43fb81d70c14
+[2m$ sha256sum demo-work/20261208-135344/sample.txt[0m
+fd278542553140048d2845f929346632e7b6531cd0bf052d127112844d0d5f31 *demo-work/20261208-135344/sample.txt
+[Enter] to continue...
+[1;36m=== A3. Wait for the backup worker: file BACKED_UP, job VERIFIED ===[0m
+{"file":{"file_id":"0ce19b56-f0c2-451a-bc04-43fb81d70c14","run_id":"CWFB-s23068929-RUN01","owner_name":"student-a","original_name":"sample.txt","file_kind":"UPLOAD","transfer_id":null,"sha256":"fd278542553140048d2845f929346632e7b6531cd0bf052d127112844d0d5f31","size_bytes":50,"status":"BACKED_UP"},"backup_job":{"status":"VERIFIED","worker_id":"worker-1","attempts":1,"last_error":null}}
+file.status=BACKED_UP  backup_job.status=VERIFIED
+[2m$ docker compose logs --tail=20 backup-worker-1[0m
+backup-worker-1-1  | 2026-12-08 08:53:18,932 INFO starting worker=worker-1 run=CWFB-s23068929-RUN01
+backup-worker-1-1  | 2026-12-08 08:54:03,021 INFO backup verified file=0ce19b56-f0c2-451a-bc04-43fb81d70c14 attempts=1
+[Enter] to continue...
+[1;36m=== A3. Verify the S3 objects independently with the AWS CLI ===[0m
+[2m$ aws_s3 s3 ls s3://cwfb-s23068929/originals/CWFB-s23068929-RUN01/0ce19b56-f0c2-451a-bc04-43fb81d70c14/ --recursive[0m
+

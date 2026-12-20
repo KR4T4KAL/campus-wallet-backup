@@ -1,0 +1,44 @@
+RUN_ID=CWFB-s23068929-RUN01  commit=e42a430  started=2026-12-20 15:14:58 +0500
+
+[1;36m=== Environment ===[0m
+Docker 29.2.1 (linux/amd64)
+CPUs for Docker: 12  memory for Docker: 7949004800 bytes
+api: Up 12 minutes (healthy)
+backup-worker-1: Up 26 minutes
+backup-worker-2: Up 26 minutes
+minio: Up 51 minutes
+yb1: Up 51 minutes
+yb2: Up 2 minutes
+yb3: Up 2 minutes
+WORKER_DELAY_SECONDS=0  LEASE_SECONDS=15
+nodes in yb_servers(): 3
+
+[1;36m=== Dedicated load accounts ===[0m
+sender 04c8b71d-0018-4f0e-95ae-ff66ab69d2ae  receiver 41bbc5b0-e6cd-4e66-be80-172705321f0a
+
+[1;36m=== Level: 1 concurrent client(s), 50 requests ===[0m
+{'requests': 50, 'concurrency': 1, 'seconds': 7.59, 'requests_per_second': 6.59, 'median_ms': 148.12, 'p95_ms': 167.5, 'errors': 0, 'status_counts': {'201': 50}, 'started_utc': '2026-12-20 10:15:00', 'first_error_at_second': {}, 'error_examples': {}}
+
+[1;36m=== Level: 5 concurrent client(s), 50 requests ===[0m
+{'requests': 50, 'concurrency': 5, 'seconds': 2.44, 'requests_per_second': 20.52, 'median_ms': 228.42, 'p95_ms': 264.76, 'errors': 0, 'status_counts': {'201': 50}, 'started_utc': '2026-12-20 10:15:12', 'first_error_at_second': {}, 'error_examples': {}}
+
+[1;36m=== Level: 10 concurrent client(s), 50 requests ===[0m
+{'requests': 50, 'concurrency': 10, 'seconds': 2.55, 'requests_per_second': 19.57, 'median_ms': 414.32, 'p95_ms': 809.25, 'errors': 0, 'status_counts': {'201': 50}, 'started_utc': '2026-12-20 10:15:19', 'first_error_at_second': {}, 'error_examples': {}}
+
+[1;36m=== Summary (evidence/load-levels-151458.csv) ===[0m
+concurrency  requests  seconds  requests_per_second  median_ms  p95_ms  errors
+1            50        7.59     6.59                 148.12     167.5   0
+5            50        2.44     20.52                228.42     264.76  0
+10           50        2.55     19.57                414.32     809.25  0
+sender balance after 150 x 1.00: 9850.00  (expected 9850.00 if no errors)
+RUN_ID                     CWFB-s23068929-RUN01
+accounts                   25
+total balance              52582.50
+negative balances          0
+transfers                  819  (value moved 1107.34)
+ledger entries             1638  (expected 1638)
+invariant violations       0
+transfer status            {'RECEIPT_READY': 819}
+receipts file/job status   {'BACKED_UP/VERIFIED': 723, 'UPLOADED/PENDING': 96}
+RECONCILIATION OK
+Evidence log: evidence/load-levels-20261220-151458.txt

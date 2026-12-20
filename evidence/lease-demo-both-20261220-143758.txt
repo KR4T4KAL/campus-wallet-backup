@@ -1,0 +1,28 @@
+RUN_ID=CWFB-s23068929-RUN01  commit=2df3386  started=2026-12-20 14:37:58 +0500
+
+[1;36m=== Make sure the backup queue is empty (workers at normal speed) ===[0m
+ Container campus-wallet-backup-minio-1 Running 
+ Container campus-wallet-backup-yb1-1 Running 
+ Container campus-wallet-backup-backup-worker-2-1 Recreate 
+ Container campus-wallet-backup-backup-worker-1-1 Recreate 
+ Container campus-wallet-backup-backup-worker-2-1 Recreated 
+ Container campus-wallet-backup-backup-worker-1-1 Recreated 
+ Container campus-wallet-backup-backup-worker-2-1 Starting 
+ Container campus-wallet-backup-backup-worker-1-1 Starting 
+ Container campus-wallet-backup-backup-worker-2-1 Started 
+ Container campus-wallet-backup-backup-worker-1-1 Started 
+14:38:06 workers recreated with WORKER_DELAY_SECONDS=0
+14:38:06 backup queue is empty
+ Container campus-wallet-backup-minio-1 Running 
+ Container campus-wallet-backup-yb1-1 Running 
+ Container campus-wallet-backup-backup-worker-2-1 Recreate 
+ Container campus-wallet-backup-backup-worker-1-1 Recreate 
+ Container campus-wallet-backup-backup-worker-1-1 Recreated 
+ Container campus-wallet-backup-backup-worker-2-1 Recreated 
+ Container campus-wallet-backup-backup-worker-2-1 Starting 
+ Container campus-wallet-backup-backup-worker-1-1 Starting 
+ Container campus-wallet-backup-backup-worker-2-1 Started 
+ Container campus-wallet-backup-backup-worker-1-1 Started 
+14:38:14 workers recreated with WORKER_DELAY_SECONDS=10
+
+[1;36m=== Phase 'crash': wait until worker-1 holds a job ===[0m

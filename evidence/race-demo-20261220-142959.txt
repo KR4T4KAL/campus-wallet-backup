@@ -1,0 +1,25 @@
+RUN_ID=CWFB-s23068929-RUN01  commit=2df3386  started=2026-12-20 14:29:59 +0500
+
+[1;36m=== Create the poor account (100.00) and two receivers (0.00) ===[0m
+poor      0c3c158d-67c5-49f6-b0c0-c788c5b6edd0
+receiver1 1d99d94c-0f0a-47a8-b4f4-4b38ad16002a
+receiver2 ecbd4d2b-ba1a-41f6-b626-b5f56c5ab4ba
+
+[1;36m=== Fire both 80.00 transfers concurrently (background jobs, released together) ===[0m
+Request A (-> receiver1, key race-A-CWFB-s23068929-RUN01-142959):
+{"transfer_id":"782882fb-9192-4100-aabb-dbfd385c5f2b","run_id":"CWFB-s23068929-RUN01","idempotency_key":"race-A-CWFB-s23068929-RUN01-142959","from_account":"0c3c158d-67c5-49f6-b0c0-c788c5b6edd0","to_account":"1d99d94c-0f0a-47a8-b4f4-4b38ad16002a","amount":"80.00","status":"RECEIPT_PENDING","receipt":{"file_id":"9bdf3152-d5ef-4360-8e43-9602c2f26604","run_id":"CWFB-s23068929-RUN01","owner_name":"wallet-service","original_name":"receipt-782882fb-9192-4100-aabb-dbfd385c5f2b.json","file_kind":"RECEIPT","transfer_id":"782882fb-9192-4100-aabb-dbfd385c5f2b","sha256":null,"size_bytes":null,"status":"PENDING"}}  [HTTP 201]
+Request B (-> receiver2, key race-B-CWFB-s23068929-RUN01-142959):
+{"detail":"Insufficient balance"}  [HTTP 409]
+
+[1;36m=== Result ===[0m
+poor balance      20.00   (must be 20.00)
+receiver1 balance 80.00
+receiver2 balance 0.00
+HTTP codes: 201 409  (expected: 201 409)
+ transfers_from_poor 
+---------------------
+                   1
+(1 row)
+
+RACE TEST PASSED
+Evidence log: evidence/race-demo-20261220-142959.txt

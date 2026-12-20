@@ -1,0 +1,4 @@
+concurrency,requests,seconds,requests_per_second,median_ms,p95_ms,errors
+1,50,7.59,6.59,148.12,167.5,0
+5,50,2.44,20.52,228.42,264.76,0
+10,50,2.55,19.57,414.32,809.25,0

@@ -1,0 +1,116 @@
+RUN_ID=CWFB-s23068929-RUN01  commit=746592b  started=2026-12-20 14:46:44 +0500
+
+[1;36m=== Make sure the backup queue is empty (workers at normal speed) ===[0m
+ Container campus-wallet-backup-minio-1 Running 
+ Container campus-wallet-backup-yb1-1 Running 
+ Container campus-wallet-backup-backup-worker-2-1 Recreate 
+ Container campus-wallet-backup-backup-worker-1-1 Recreate 
+ Container campus-wallet-backup-backup-worker-2-1 Recreated 
+ Container campus-wallet-backup-backup-worker-1-1 Recreated 
+ Container campus-wallet-backup-backup-worker-1-1 Starting 
+ Container campus-wallet-backup-backup-worker-2-1 Starting 
+ Container campus-wallet-backup-backup-worker-1-1 Started 
+ Container campus-wallet-backup-backup-worker-2-1 Started 
+14:46:52 workers recreated with WORKER_DELAY_SECONDS=0
+14:46:53 backup queue is empty
+ Container campus-wallet-backup-minio-1 Running 
+ Container campus-wallet-backup-yb1-1 Running 
+ Container campus-wallet-backup-backup-worker-1-1 Recreate 
+ Container campus-wallet-backup-backup-worker-2-1 Recreate 
+ Container campus-wallet-backup-backup-worker-2-1 Recreated 
+ Container campus-wallet-backup-backup-worker-1-1 Recreated 
+ Container campus-wallet-backup-backup-worker-1-1 Starting 
+ Container campus-wallet-backup-backup-worker-2-1 Starting 
+ Container campus-wallet-backup-backup-worker-2-1 Started 
+ Container campus-wallet-backup-backup-worker-1-1 Started 
+14:47:01 workers recreated with WORKER_DELAY_SECONDS=10
+
+[1;36m=== Phase 'crash': wait until worker-1 holds a job ===[0m
+14:47:02  file 38849679-57a4-405f-a995-79b8000eb5ef claimed: RUNNING worker-1 1
+ status  | worker_id | attempts |         lease_until          |            db_now            | last_error 
+---------+-----------+----------+------------------------------+------------------------------+------------
+ RUNNING | worker-1  |        1 | 2026-12-20 09:47:17.42378+00 | 2026-12-20 09:47:03.59085+00 | 
+(1 row)
+
+
+[1;36m=== Crash worker-1 mid-job (SIGKILL) ===[0m
+[2m$ docker compose kill backup-worker-1[0m
+ Container campus-wallet-backup-backup-worker-1-1 Killing 
+ Container campus-wallet-backup-backup-worker-1-1 Killed 
+14:47:04  worker-1 is out; its lease runs out within 15 s
+
+[1;36m=== Watch worker-2 reclaim the stale job ===[0m
+14:47:04  status/worker/attempts: RUNNING worker-1 1
+14:47:19  status/worker/attempts: RUNNING worker-2 2
+14:47:29  status/worker/attempts: VERIFIED worker-2 2
+  status  | worker_id | attempts | lease_until |            db_now             | last_error 
+----------+-----------+----------+-------------+-------------------------------+------------
+ VERIFIED | worker-2  |        2 |             | 2026-12-20 09:47:29.641046+00 | 
+(1 row)
+
+worker-2 log lines for this file:
+2026-12-20 09:47:28,508 INFO backup verified file=38849679-57a4-405f-a995-79b8000eb5ef attempts=2
+
+[1;36m=== Bring worker-1 back (both workers recreated with the demo delay) ===[0m
+ Container campus-wallet-backup-yb1-1 Running 
+ Container campus-wallet-backup-minio-1 Running 
+ Container campus-wallet-backup-backup-worker-2-1 Recreate 
+ Container campus-wallet-backup-backup-worker-1-1 Recreate 
+ Container campus-wallet-backup-backup-worker-1-1 Recreated 
+ Container campus-wallet-backup-backup-worker-2-1 Recreated 
+ Container campus-wallet-backup-backup-worker-1-1 Starting 
+ Container campus-wallet-backup-backup-worker-2-1 Starting 
+ Container campus-wallet-backup-backup-worker-2-1 Started 
+ Container campus-wallet-backup-backup-worker-1-1 Started 
+14:47:37 workers recreated with WORKER_DELAY_SECONDS=10
+
+[1;36m=== Phase 'stale': wait until worker-1 holds a job ===[0m
+14:47:39 try 1: worker-2 took file 990a95c5-493e-4afd-9163-6cfc59eb272a first; uploading another
+14:47:42  file b9733809-ded9-49ed-ad5d-6abf89436b01 claimed: RUNNING worker-1 1
+ status  | worker_id | attempts |          lease_until          |            db_now             | last_error 
+---------+-----------+----------+-------------------------------+-------------------------------+------------
+ RUNNING | worker-1  |        1 | 2026-12-20 09:47:56.004577+00 | 2026-12-20 09:47:42.706177+00 | 
+(1 row)
+
+
+[1;36m=== Freeze worker-1 mid-job (docker pause = a stalled process) ===[0m
+[2m$ docker compose pause backup-worker-1[0m
+ Container campus-wallet-backup-backup-worker-1-1 Paused 
+14:47:43  worker-1 is out; its lease runs out within 15 s
+
+[1;36m=== Watch worker-2 reclaim the stale job ===[0m
+14:47:43  status/worker/attempts: RUNNING worker-1 1
+14:47:59  status/worker/attempts: RUNNING worker-2 2
+14:48:08  status/worker/attempts: VERIFIED worker-2 2
+  status  | worker_id | attempts | lease_until |            db_now             | last_error 
+----------+-----------+----------+-------------+-------------------------------+------------
+ VERIFIED | worker-2  |        2 |             | 2026-12-20 09:48:09.289017+00 | 
+(1 row)
+
+worker-2 log lines for this file:
+2026-12-20 09:48:07,924 INFO backup verified file=b9733809-ded9-49ed-ad5d-6abf89436b01 attempts=2
+
+[1;36m=== Unfreeze worker-1: its late completion must be ignored ===[0m
+[2m$ docker compose unpause backup-worker-1[0m
+ Container campus-wallet-backup-backup-worker-1-1 Unpaused 
+2026-12-20 09:48:09,901 WARNING completion ignored because another worker owns job=98459864-7bca-43ae-9e67-ef7ca5de4430
+Job after worker-1 finished its stale copy (must still be VERIFIED by worker-2):
+  status  | worker_id | attempts | lease_until |            db_now             | last_error 
+----------+-----------+----------+-------------+-------------------------------+------------
+ VERIFIED | worker-2  |        2 |             | 2026-12-20 09:48:10.824217+00 | 
+(1 row)
+
+
+[1;36m=== Reset the workers to normal speed ===[0m
+ Container campus-wallet-backup-yb1-1 Running 
+ Container campus-wallet-backup-minio-1 Running 
+ Container campus-wallet-backup-backup-worker-1-1 Recreate 
+ Container campus-wallet-backup-backup-worker-2-1 Recreate 
+ Container campus-wallet-backup-backup-worker-2-1 Recreated 
+ Container campus-wallet-backup-backup-worker-1-1 Recreated 
+ Container campus-wallet-backup-backup-worker-2-1 Starting 
+ Container campus-wallet-backup-backup-worker-1-1 Starting 
+ Container campus-wallet-backup-backup-worker-2-1 Started 
+ Container campus-wallet-backup-backup-worker-1-1 Started 
+14:48:18 workers recreated with WORKER_DELAY_SECONDS=0
+Evidence log: evidence/lease-demo-both-20261220-144644.txt

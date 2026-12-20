@@ -1,0 +1,5 @@
+RUN_ID=CWFB-s23068929-RUN01  commit=2df3386  started=2026-12-20 14:22:41 +0500
+
+[1;36m=== MinIO and the private bucket ===[0m
+[2m$ docker compose up -d minio[0m
+unable to get image 'coollabsio/minio:RELEASE.2025-10-15T17-29-55Z': failed to connect to the docker API at npipe:////./pipe/dockerDesktopLinuxEngine; check if the path is correct and if the daemon is running: open //./pipe/dockerDesktopLinuxEngine: The system cannot find the file specified.

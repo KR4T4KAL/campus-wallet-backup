@@ -1,12 +1,15 @@
+import hashlib
 import io
 import json
+import re
 import uuid
 from contextlib import asynccontextmanager
 from decimal import Decimal
 
 import psycopg
-from fastapi import FastAPI, File, Header, HTTPException, UploadFile
-from fastapi.responses import StreamingResponse
+from botocore.exceptions import BotoCoreError, ClientError
+from fastapi import FastAPI, File, Header, HTTPException, Query, UploadFile
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 from .config import settings
@@ -20,6 +23,24 @@ async def lifespan(_app):
 
 app = FastAPI(title="Campus Wallet and File Recovery Lab", lifespan=lifespan)
 MAX_FILE_BYTES = 5 * 1024 * 1024
+UNSAFE_NAME_CHARS = re.compile(r"[^A-Za-z0-9._-]")
+
+def safe_filename(name):
+    """Reduce a client-supplied name to one safe S3 key segment.
+
+    Drops any directory part (so '../../x' cannot climb out of the
+    originals/<RUN_ID>/<file_id>/ prefix), replaces unusual characters
+    with '_', and rejects names that end up empty or only dots.
+    """
+    base = (name or "").replace("\\", "/").rsplit("/", 1)[-1].strip()
+    base = UNSAFE_NAME_CHARS.sub("_", base)[:120]
+    if not base.strip("."):
+        raise HTTPException(422, "A file name is required")
+    return base
+
+def is_missing_object(exc):
+    return isinstance(exc, ClientError) and exc.response.get("Error", {}).get("Code") in {
+        "NoSuchKey", "404", "NotFound"}
 
 class AccountIn(BaseModel):
     owner_name: str = Field(min_length=1, max_length=60)
@@ -181,24 +202,29 @@ def read_ledger(transfer_id: uuid.UUID):
                  "direction": r["direction"], "amount": money(r["amount"])} for r in rows]
 
 @app.post("/files", status_code=201)
-async def upload_file(owner_name: str = "student", file: UploadFile = File(...),
+async def upload_file(owner_name: str = Query("student", min_length=1, max_length=60),
+                      file: UploadFile = File(...),
                       x_admin_token: str | None = Header(default=None)):
     require_admin(x_admin_token)
+    filename = safe_filename(file.filename)
     data = await file.read(MAX_FILE_BYTES + 1)
     if len(data) > MAX_FILE_BYTES:
         raise HTTPException(413, "Maximum file size is 5 MiB")
     if not data:
         raise HTTPException(422, "Empty files are not allowed")
     file_id = uuid.uuid4()
-    key = f"originals/{settings.run_id}/{file_id}/{file.filename}"
-    digest = put_bytes(key, data)
+    key = f"originals/{settings.run_id}/{file_id}/{filename}"
+    try:
+        digest = put_bytes(key, data)
+    except (BotoCoreError, ClientError) as exc:
+        raise HTTPException(503, f"Object storage unavailable: {type(exc).__name__}")
     try:
         with connect() as conn, conn.cursor() as cur:
             cur.execute(
                 "INSERT INTO files(file_id,run_id,owner_name,original_name,"
                 "file_kind,original_key,sha256,size_bytes,status) "
                 "VALUES (%s,%s,%s,%s,'UPLOAD',%s,%s,%s,'UPLOADED')",
-                (file_id, settings.run_id, owner_name, file.filename, key, digest, len(data)),
+                (file_id, settings.run_id, owner_name, filename, key, digest, len(data)),
             )
             cur.execute("INSERT INTO backup_jobs(job_id,file_id,status) VALUES (%s,%s,'PENDING')",
                         (uuid.uuid4(), file_id))
@@ -237,7 +263,12 @@ def download_file(file_id: uuid.UUID, copy_kind: str):
     key = row[f"{copy_kind}_key"]
     if not key:
         raise HTTPException(404, f"No {copy_kind} copy is available")
-    response = s3.get_object(Bucket=settings.s3_bucket, Key=key)
+    try:
+        response = s3.get_object(Bucket=settings.s3_bucket, Key=key)
+    except ClientError as exc:
+        if is_missing_object(exc):
+            raise HTTPException(404, f"The {copy_kind} object is missing from storage")
+        raise HTTPException(503, f"Object storage error: {type(exc).__name__}")
     return StreamingResponse(response["Body"].iter_chunks(), media_type="application/octet-stream",
         headers={"Content-Disposition": f'attachment; filename="{row["original_name"]}"'})
 
@@ -254,14 +285,20 @@ def restore_file(file_id: uuid.UUID, x_admin_token: str | None = Header(default=
         if row["job_status"] != "VERIFIED" or not row["backup_key"]:
             raise HTTPException(409, "A verified backup is required")
         restored_key = f"restored/{settings.run_id}/{file_id}/{row['original_name']}"
-        copy_object(row["backup_key"], restored_key)
-        restored = get_bytes(restored_key)
-        import hashlib
-        if hashlib.sha256(restored).hexdigest() != row["sha256"]:
+        try:
+            copy_object(row["backup_key"], restored_key)
+            restored = get_bytes(restored_key)
+        except ClientError as exc:
+            if is_missing_object(exc):
+                raise HTTPException(409, "The backup object is missing from storage; cannot restore")
+            raise HTTPException(503, f"Object storage error: {type(exc).__name__}")
+        restored_sha256 = hashlib.sha256(restored).hexdigest()
+        if restored_sha256 != row["sha256"]:
             raise HTTPException(500, "Restored checksum does not match catalogue")
         cur.execute("UPDATE files SET restored_key=%s,status='RESTORED',"
                     "updated_at=now() WHERE file_id=%s",
                     (restored_key, file_id))
         conn.commit()
     return {"file_id": str(file_id), "status": "RESTORED", "restored_key": restored_key,
-            "sha256": row["sha256"]}
+            "sha256": row["sha256"], "restored_sha256": restored_sha256,
+            "checksum_match": True}

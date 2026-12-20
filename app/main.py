@@ -36,6 +36,7 @@ log = logging.getLogger("api")
 # posting it twice. A statement timeout (QueryCanceled) is not retried: the
 # cluster is not answering, so the client gets an honest 503 at once.
 MAX_TRANSFER_ATTEMPTS = 5
+MAX_TRANSFER_RETRY_SECONDS = 3
 
 @app.exception_handler(psycopg.OperationalError)
 async def database_unavailable(_request: Request, exc: psycopg.OperationalError):
@@ -161,11 +162,16 @@ def transfer(body: TransferIn, idempotency_key: str = Header(alias="Idempotency-
         raise HTTPException(422, "Sender and receiver must be different")
     if not 3 <= len(idempotency_key) <= 100:
         raise HTTPException(422, "Idempotency-Key must contain 3–100 characters")
+    started = time.monotonic()
     for attempt in range(1, MAX_TRANSFER_ATTEMPTS + 1):
         try:
             return post_transfer_once(body, idempotency_key)
         except psycopg.OperationalError as exc:
-            if isinstance(exc, psycopg.errors.QueryCanceled) or attempt == MAX_TRANSFER_ATTEMPTS:
+            # Conflicts fail within milliseconds, so they are always retried. A
+            # failure that already took seconds (a connect timeout while the
+            # cluster has no majority) is not retried: the client gets 503 now.
+            slow = time.monotonic() - started > MAX_TRANSFER_RETRY_SECONDS
+            if isinstance(exc, psycopg.errors.QueryCanceled) or slow or attempt == MAX_TRANSFER_ATTEMPTS:
                 raise  # answered as 503 by database_unavailable()
             log.warning("transfer retry key=%s attempt=%s after %s",
                         idempotency_key, attempt, type(exc).__name__)

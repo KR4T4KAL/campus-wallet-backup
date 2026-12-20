@@ -21,7 +21,11 @@ nodes_up() { ysql -tAc 'SELECT count(*) FROM yb_servers()' 2>/dev/null | tr -d '
 membership() { echo "$(now) yb_servers() through yb1:"; ysql -c 'SELECT host,node_type,zone FROM yb_servers() ORDER BY host;' || echo "  (query failed / timed out)"; }
 total_balance() { docker compose exec -T api python scripts/reconcile.py > "$WORK/rec.txt" 2>&1 || true; grep 'total balance' "$WORK/rec.txt" | awk '{print $3}' | tr -d '\r'; }
 reconcile() { docker compose exec -T api python scripts/reconcile.py || true; }
-timed_health() { curl -s -m 30 -o "$WORK/h" -w "%{http_code} in %{time_total}s" "$API/health"; echo "  $(cat "$WORK/h")"; }
+timed_health() {  # a timeout is a result here, not a reason to stop the experiment
+  curl -s -m 30 -o "$WORK/h" -w "%{http_code} in %{time_total}s" "$API/health" \
+    || printf ' (no answer: curl exit %s)' "$?"
+  echo "  $(cat "$WORK/h" 2>/dev/null)"
+}
 start_load() {  # start_load <seconds> <file>
   docker compose exec -T -e API_URL=http://localhost:8000 -e ADMIN_TOKEN="$ADMIN_TOKEN" \
     -e SENDER_ID="$LS" -e RECEIVER_ID="$LR" -e DURATION_SECONDS="$1" -e CONCURRENCY=3 -e PAUSE_MS=200 \
@@ -73,7 +77,8 @@ sleep 5
 echo "$(now) single transfer attempt while majority is lost:"
 curl -s -m 40 -w "  [HTTP %{http_code} after %{time_total}s]\n" -X POST "$API/transfers" \
   -H "X-Admin-Token: $ADMIN_TOKEN" -H "Idempotency-Key: raft-$S-majority-lost" \
-  -H 'Content-Type: application/json' -d "{\"from_account\":\"$LS\",\"to_account\":\"$LR\",\"amount\":\"1.00\"}"
+  -H 'Content-Type: application/json' -d "{\"from_account\":\"$LS\",\"to_account\":\"$LR\",\"amount\":\"1.00\"}" \
+  || echo "  (no answer within 40 s: the client timed out, nothing was confirmed)"
 echo "$(now) health:"; timed_health
 YSQL_TIMEOUT=20 membership
 shot "Screenshot the UI / terminal now: two nodes down"
@@ -96,6 +101,7 @@ echo "total balance: before=$TOTAL0  before-phase-2=$TOTAL1  after=$TOTAL2"
 echo "Idempotent retry of the transfer attempted while majority was lost:"
 curl -s -m 40 -w "  [HTTP %{http_code}]\n" -X POST "$API/transfers" \
   -H "X-Admin-Token: $ADMIN_TOKEN" -H "Idempotency-Key: raft-$S-majority-lost" \
-  -H 'Content-Type: application/json' -d "{\"from_account\":\"$LS\",\"to_account\":\"$LR\",\"amount\":\"1.00\"}"
+  -H 'Content-Type: application/json' -d "{\"from_account\":\"$LS\",\"to_account\":\"$LR\",\"amount\":\"1.00\"}" \
+  || echo "  (no answer)"
 rm -rf "$WORK"
 echo "Evidence log: $LOG"

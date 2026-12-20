@@ -43,8 +43,11 @@ workers_with_delay() {
 claim_by_worker1() {  # uploads files until worker-1 is the one holding a job; prints the file_id
   for try in 1 2 3 4 5 6; do
     printf 'lease demo %s try %s %s\n' "$RUN_ID" "$try" "$(date +%s%N)" > "$WORK/lease.txt"
-    local fid; fid=$(curl -s -m 30 -X POST "$API/files?owner_name=lease-demo" \
-      -H "X-Admin-Token: $ADMIN_TOKEN" -F "file=@$WORK/lease.txt" | json_field file_id)
+    local resp fid
+    resp=$(curl -sS -m 30 -X POST "$API/files?owner_name=lease-demo" \
+      -H "X-Admin-Token: $ADMIN_TOKEN" -F "file=@$WORK/lease.txt" 2>&1)
+    fid=$(echo "$resp" | json_field file_id)
+    [ -n "$fid" ] || { echo "upload failed: $resp" >&2; return 1; }
     local taken=""
     for _ in $(seq 1 30); do
       read -r st wk at <<<"$(job_line "$fid")"
@@ -123,7 +126,7 @@ drain_queue() {  # the demo job must be the only work, so let old jobs finish fi
   echo "queue did not drain; continuing anyway"
 }
 
-WORK=$(mktemp -d)
+WORK="demo-work/lease-$(stamp)"; mkdir -p "$WORK"   # inside the project: native Windows curl cannot open /tmp paths
 step "Make sure the backup queue is empty (workers at normal speed)"
 workers_with_delay "${WORKER_DELAY_SECONDS:-0}"
 drain_queue

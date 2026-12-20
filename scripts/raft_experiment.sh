@@ -15,7 +15,7 @@ require docker curl
 PAUSE=0; [ "${1:-}" = "--pause" ] && PAUSE=1
 shot() { [ "$PAUSE" = 1 ] && read -r -p ">>> $1  [Enter] " _ </dev/tty || true; }
 start_log raft-experiment
-WORK=$(mktemp -d)
+WORK="demo-work/raft-$(stamp)"; mkdir -p "$WORK"    # inside the project: native Windows curl cannot open /tmp paths
 
 nodes_up() { ysql -tAc 'SELECT count(*) FROM yb_servers()' 2>/dev/null | tr -d '\r[:space:]'; }
 membership() { echo "$(now) yb_servers() through yb1:"; ysql -c 'SELECT host,node_type,zone FROM yb_servers() ORDER BY host;' || echo "  (query failed / timed out)"; }

@@ -20,7 +20,7 @@ echo "receiver2 $R2"
 [ -n "$POOR" ] && [ -n "$R1" ] && [ -n "$R2" ] || { echo "account creation failed"; exit 1; }
 
 step "Fire both 80.00 transfers concurrently (background jobs, released together)"
-TMP=$(mktemp -d)
+TMP="demo-work/race-$S"; mkdir -p "$TMP"
 post_transfer "$POOR" "$R1" "80.00" "race-A-$RUN_ID-$S" > "$TMP/a" & PID_A=$!
 post_transfer "$POOR" "$R2" "80.00" "race-B-$RUN_ID-$S" > "$TMP/b" & PID_B=$!
 wait "$PID_A" "$PID_B"   # only these two: a bare `wait` would also wait for the log's tee

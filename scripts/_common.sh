@@ -42,3 +42,55 @@ json_field() { { grep -o "\"$1\":\"[^\"]*\"" || true; } | head -n 1 | cut -d'"' 
 statuses() { { grep -o '"status":"[A-Z_]*"' || true; } | cut -d'"' -f4; }
 
 aws_s3() { aws --endpoint-url "$S3_LOCAL" "$@"; }
+
+# ---------- final-project helpers ----------
+# The cluster profile adds yb2, yb3 and backup-worker-2 to every compose command.
+export COMPOSE_PROFILES="${COMPOSE_PROFILES:-cluster}"
+
+now() { date '+%H:%M:%S'; }
+stamp() { date '+%Y%m%d-%H%M%S'; }
+
+# SQL through yb1 with a hard time limit, so a cluster without quorum cannot hang the script.
+ysql() { timeout "${YSQL_TIMEOUT:-25}" docker compose exec -T yb1 bin/ysqlsh -h yb1 -U yugabyte -d yugabyte "$@"; }
+
+ensure_bucket() {
+  if aws_s3 s3api head-bucket --bucket "$S3_BUCKET" >/dev/null 2>&1; then
+    echo "bucket $S3_BUCKET already exists"
+  else
+    run aws_s3 s3api create-bucket --bucket "$S3_BUCKET"
+  fi
+  run aws_s3 s3api put-bucket-versioning --bucket "$S3_BUCKET" --versioning-configuration Status=Enabled
+}
+
+wait_health() {   # wait_health [seconds] -> prints the health response
+  local limit="${1:-120}" start=$SECONDS
+  until curl -sf -m 10 "$API/health" >/dev/null; do
+    (( SECONDS - start > limit )) && { echo "health not OK after ${limit}s"; return 1; }
+    sleep 2
+  done
+  curl -s -m 10 "$API/health"; echo
+}
+
+# create_account <name> <balance> -> prints the account_id
+create_account() {
+  curl -s -m 30 -X POST "$API/accounts" -H "X-Admin-Token: $ADMIN_TOKEN" \
+    -H 'Content-Type: application/json' \
+    -d "{\"owner_name\":\"$1\",\"initial_balance\":\"$2\"}" | json_field account_id
+}
+
+# post_transfer <from> <to> <amount> <key> -> prints body + [HTTP code]
+post_transfer() {
+  curl -s -m 60 -w "  [HTTP %{http_code}]" -X POST "$API/transfers" \
+    -H "X-Admin-Token: $ADMIN_TOKEN" -H "Idempotency-Key: $4" -H 'Content-Type: application/json' \
+    -d "{\"from_account\":\"$1\",\"to_account\":\"$2\",\"amount\":\"$3\"}"
+}
+
+balance_of() { curl -s -m 30 "$API/accounts/$1" | json_field balance; }
+
+# Start a tee'd evidence log: start_log <name>
+start_log() {
+  mkdir -p evidence
+  LOG="evidence/$1-$(stamp).txt"
+  exec > >(tee "$LOG") 2>&1
+  echo "RUN_ID=$RUN_ID  commit=$(git rev-parse --short HEAD 2>/dev/null || echo n/a)  started=$(date '+%Y-%m-%d %H:%M:%S %z')"
+}
